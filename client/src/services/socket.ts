@@ -1,8 +1,9 @@
-
 import { io } from "socket.io-client";
 
 const SOCKET_URL =
-  process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:5000";
+  process.env.NODE_ENV === "production"
+    ? "https://connectx-backend-t9fc.onrender.com"
+    : "http://localhost:5000";
 
 const socket = io(SOCKET_URL, {
   autoConnect: false,
