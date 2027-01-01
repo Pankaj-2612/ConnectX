@@ -105,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     localStorage.removeItem("connectx_token");
     setUser(null);
-    void signOut({ redirectTo: "/login" });
+    void signOut({ redirect: true, callbackUrl: "/login" });
   };
 
   return (

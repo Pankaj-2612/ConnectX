@@ -488,6 +488,8 @@ export default function ChatLayout() {
           "Fetch call history error:",
           err?.response?.data || err
         );
+
+
       }
     },
     [formatCall]
@@ -506,55 +508,54 @@ export default function ChatLayout() {
       } catch (callError) {
         console.error("Unable to load sidebar call history:", callError);
       }
+setConversations((previous) =>
+  backendConversations.flatMap((item): Conversation[] => {
+    const formatted = formatConversation(item);
 
-      setConversations((previous) =>
-        backendConversations
-          .map((item) => {
-            const formatted = formatConversation(item);
+    if (!formatted) return [];
 
-            if (!formatted) return null;
+    const existing = previous.find(
+      (conversation) => conversation.id === formatted.id
+    );
 
-            const existing = previous.find(
-              (conversation) => conversation.id === formatted.id
-            );
-
-            const conversationCalls = backendCalls
-              .filter(
-                (call) => getId(call.conversation) === formatted.id
-              )
-              .map(formatCall)
-              .filter((call): call is CallEntry => call !== null)
-              .sort(
-                (a, b) =>
-                  new Date(a.startedAt).getTime() -
-                  new Date(b.startedAt).getTime()
-              );
-
-            const latestCall =
-              conversationCalls[conversationCalls.length - 1];
-
-            const latestBackendMessage = item.lastMessage;
-
-            const callIsLatest =
-              latestCall &&
-              (!latestBackendMessage?.createdAt ||
-                new Date(latestCall.startedAt).getTime() >
-                  new Date(latestBackendMessage.createdAt).getTime());
-
-            return {
-              ...formatted,
-              messages: existing?.messages || [],
-              calls: conversationCalls,
-              lastMessage: callIsLatest
-                ? getCallPreview(latestCall)
-                : formatted.lastMessage,
-              lastActivityAt: callIsLatest
-                ? latestCall.startedAt
-                : formatted.lastActivityAt,
-            };
-          })
-          .filter((item): item is Conversation => item !== null)
+    const conversationCalls = backendCalls
+      .filter(
+        (call) => getId(call.conversation) === formatted.id
+      )
+      .map(formatCall)
+      .filter((call): call is CallEntry => call !== null)
+      .sort(
+        (a, b) =>
+          new Date(a.startedAt).getTime() -
+          new Date(b.startedAt).getTime()
       );
+
+    const latestCall =
+      conversationCalls[conversationCalls.length - 1];
+
+    const latestBackendMessage = item.lastMessage;
+
+    const callIsLatest =
+      latestCall &&
+      (!latestBackendMessage?.createdAt ||
+        new Date(latestCall.startedAt).getTime() >
+          new Date(latestBackendMessage.createdAt).getTime());
+
+    return [
+      {
+        ...formatted,
+        messages: existing?.messages || [],
+        calls: conversationCalls,
+        lastMessage: callIsLatest
+          ? getCallPreview(latestCall)
+          : formatted.lastMessage,
+        lastActivityAt: callIsLatest
+          ? latestCall.startedAt
+          : formatted.lastActivityAt,
+      },
+    ];
+  })
+);
 
       setSelectedId((previousId) => {
         if (
@@ -1754,7 +1755,7 @@ export default function ChatLayout() {
                   name={selectedConversation.name}
                   avatar={selectedConversation.avatar}
                   status={selectedConversation.status}
-                  lastSeen={selectedConversation.lastSeen}
+                  lastSeen={selectedConversation.lastSeen ?? undefined}
                   email={selectedConversation.email}
                   onDeleteChat={handleDeleteChat}
                   onVoiceCall={() => handleStartCall("audio")}

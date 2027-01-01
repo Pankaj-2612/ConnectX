@@ -21,7 +21,11 @@ export default function MessageBubble({
   onDeleteForEveryone,
 }: MessageBubbleProps) {
   const isMine = message.sender === "me";
-  const messageType = message.messageType || "text";
+
+  const messageType =
+    (message as Message & {
+      messageType?: "text" | "image" | "video";
+    }).messageType || "text";
 
   const [showMenu, setShowMenu] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -36,7 +40,6 @@ export default function MessageBubble({
 
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close message menu when clicking outside.
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       if (
@@ -61,7 +64,6 @@ export default function MessageBubble({
     setIsDeleted(message.isDeletedForEveryone || false);
   }, [message]);
 
-  // Listen for real-time message edits and deletions.
   useEffect(() => {
     const handleMessageEdited = (data: {
       message?: {
@@ -156,7 +158,6 @@ export default function MessageBubble({
     }
   };
 
-  // Delete for everyone without a confirmation popup.
   const handleDeleteForEveryone = async () => {
     if (loading) return;
 
@@ -180,7 +181,6 @@ export default function MessageBubble({
     }
   };
 
-  // Delete for me without a confirmation popup.
   const handleDeleteForMe = async () => {
     if (loading) return;
 
@@ -337,7 +337,6 @@ export default function MessageBubble({
               </p>
             )}
 
-            {/* Timestamp and read receipts */}
             <div className="mt-1 flex items-center justify-end gap-1">
               {isEdited && !isDeleted && (
                 <span className="mr-1 text-[10px] text-gray-400">
