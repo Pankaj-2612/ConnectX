@@ -28,6 +28,7 @@ interface CallInitiateEvent {
 interface CallActionEvent {
   callId: string;
   answer?: unknown;
+  localDescription?: unknown;
   candidate?: unknown;
 }
 
@@ -420,7 +421,11 @@ export const initializeSocket = (httpServer: HTTPServer) => {
       "call:accept",
       async (data: CallActionEvent) => {
         try {
-          const { callId, answer } = data || {};
+          const { callId } = data || {};
+
+          // Support both frontend payload property names.
+          const answer = data?.answer ?? data?.localDescription;
+
           const call = activeCalls.get(callId);
 
           if (
