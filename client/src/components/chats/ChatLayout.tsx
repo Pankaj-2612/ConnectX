@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -324,6 +323,7 @@ export default function ChatLayout() {
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const selectedConversation =
     conversations.find((item) => item.id === selectedId) || null;
@@ -339,8 +339,20 @@ export default function ChatLayout() {
 
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
+
+      remoteVideoRef.current.play().catch((err) => {
+        console.warn("Remote video playback was blocked:", err);
+      });
     }
-  }, [remoteStream, callPhase]);
+
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+
+      remoteAudioRef.current.play().catch((err) => {
+        console.warn("Remote audio playback was blocked:", err);
+      });
+    }
+  }, [remoteStream, callPhase, callInfo]);
 
   const formatMessage = useCallback(
     (message: BackendMessage): Message => {
@@ -488,8 +500,6 @@ export default function ChatLayout() {
           "Fetch call history error:",
           err?.response?.data || err
         );
-
-
       }
     },
     [formatCall]
@@ -508,54 +518,53 @@ export default function ChatLayout() {
       } catch (callError) {
         console.error("Unable to load sidebar call history:", callError);
       }
-setConversations((previous) =>
-  backendConversations.flatMap((item): Conversation[] => {
-    const formatted = formatConversation(item);
 
-    if (!formatted) return [];
+      setConversations((previous) =>
+        backendConversations.flatMap((item): Conversation[] => {
+          const formatted = formatConversation(item);
 
-    const existing = previous.find(
-      (conversation) => conversation.id === formatted.id
-    );
+          if (!formatted) return [];
 
-    const conversationCalls = backendCalls
-      .filter(
-        (call) => getId(call.conversation) === formatted.id
-      )
-      .map(formatCall)
-      .filter((call): call is CallEntry => call !== null)
-      .sort(
-        (a, b) =>
-          new Date(a.startedAt).getTime() -
-          new Date(b.startedAt).getTime()
+          const existing = previous.find(
+            (conversation) => conversation.id === formatted.id
+          );
+
+          const conversationCalls = backendCalls
+            .filter((call) => getId(call.conversation) === formatted.id)
+            .map(formatCall)
+            .filter((call): call is CallEntry => call !== null)
+            .sort(
+              (a, b) =>
+                new Date(a.startedAt).getTime() -
+                new Date(b.startedAt).getTime()
+            );
+
+          const latestCall =
+            conversationCalls[conversationCalls.length - 1];
+
+          const latestBackendMessage = item.lastMessage;
+
+          const callIsLatest =
+            latestCall &&
+            (!latestBackendMessage?.createdAt ||
+              new Date(latestCall.startedAt).getTime() >
+                new Date(latestBackendMessage.createdAt).getTime());
+
+          return [
+            {
+              ...formatted,
+              messages: existing?.messages || [],
+              calls: conversationCalls,
+              lastMessage: callIsLatest
+                ? getCallPreview(latestCall)
+                : formatted.lastMessage,
+              lastActivityAt: callIsLatest
+                ? latestCall.startedAt
+                : formatted.lastActivityAt,
+            },
+          ];
+        })
       );
-
-    const latestCall =
-      conversationCalls[conversationCalls.length - 1];
-
-    const latestBackendMessage = item.lastMessage;
-
-    const callIsLatest =
-      latestCall &&
-      (!latestBackendMessage?.createdAt ||
-        new Date(latestCall.startedAt).getTime() >
-          new Date(latestBackendMessage.createdAt).getTime());
-
-    return [
-      {
-        ...formatted,
-        messages: existing?.messages || [],
-        calls: conversationCalls,
-        lastMessage: callIsLatest
-          ? getCallPreview(latestCall)
-          : formatted.lastMessage,
-        lastActivityAt: callIsLatest
-          ? latestCall.startedAt
-          : formatted.lastActivityAt,
-      },
-    ];
-  })
-);
 
       setSelectedId((previousId) => {
         if (
@@ -875,12 +884,28 @@ setConversations((previous) =>
       peerConnectionRef.current.onicecandidate = null;
       peerConnectionRef.current.ontrack = null;
       peerConnectionRef.current.onconnectionstatechange = null;
+      peerConnectionRef.current.oniceconnectionstatechange = null;
+      peerConnectionRef.current.onsignalingstatechange = null;
+      peerConnectionRef.current.onicegatheringstatechange = null;
+
       peerConnectionRef.current.close();
       peerConnectionRef.current = null;
     }
 
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     localStreamRef.current = null;
+
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
+    }
+
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
 
     remoteStreamRef.current = null;
     pendingIceCandidatesRef.current = [];
@@ -910,6 +935,7 @@ setConversations((previous) =>
     for (const candidate of candidates) {
       try {
         await peer.addIceCandidate(new RTCIceCandidate(candidate));
+        console.log("QUEUED REMOTE ICE CANDIDATE ADDED");
       } catch (err) {
         console.error("Unable to add queued ICE candidate:", err);
       }
@@ -925,6 +951,8 @@ setConversations((previous) =>
     pendingLocalCandidatesRef.current = [];
 
     candidates.forEach((candidate) => {
+      console.log("SENDING QUEUED LOCAL ICE CANDIDATE");
+
       socket.emit("call:ice-candidate", {
         callId,
         candidate,
@@ -934,6 +962,8 @@ setConversations((previous) =>
 
   const createPeerConnection = useCallback(
     (callId: string, stream: MediaStream) => {
+      console.log("CREATING PEER CONNECTION:", callId || "Pending call ID");
+
       const peer = new RTCPeerConnection({
         iceServers: [
           { urls: "stun:stun.l.google.com:19302" },
@@ -942,15 +972,27 @@ setConversations((previous) =>
       });
 
       peerConnectionRef.current = peer;
-      remoteStreamRef.current = new MediaStream();
 
+      remoteStreamRef.current = new MediaStream();
       setRemoteStream(remoteStreamRef.current);
 
       stream.getTracks().forEach((track) => {
+        console.log("LOCAL TRACK:", {
+          kind: track.kind,
+          enabled: track.enabled,
+          readyState: track.readyState,
+        });
+
         peer.addTrack(track, stream);
       });
 
       peer.ontrack = (event) => {
+        console.log("REMOTE TRACK RECEIVED:", {
+          kind: event.track.kind,
+          readyState: event.track.readyState,
+          streams: event.streams.length,
+        });
+
         const incomingStream = event.streams[0];
 
         if (incomingStream) {
@@ -963,17 +1005,40 @@ setConversations((previous) =>
               remoteStreamRef.current?.addTrack(track);
             }
           });
+        } else if (
+          !remoteStreamRef.current
+            ?.getTracks()
+            .some((track) => track.id === event.track.id)
+        ) {
+          remoteStreamRef.current?.addTrack(event.track);
         }
 
         if (remoteStreamRef.current) {
+          console.log(
+            "REMOTE STREAM TRACKS:",
+            remoteStreamRef.current.getTracks().map((track) => ({
+              kind: track.kind,
+              readyState: track.readyState,
+            }))
+          );
+
           setRemoteStream(remoteStreamRef.current);
         }
       };
 
       peer.onicecandidate = (event) => {
-        if (!event.candidate) return;
+        if (!event.candidate) {
+          console.log("ICE CANDIDATE GATHERING COMPLETED");
+          return;
+        }
 
         const candidate = event.candidate.toJSON();
+
+        console.log("LOCAL ICE CANDIDATE:", {
+          type: event.candidate.type,
+          protocol: event.candidate.protocol,
+          address: event.candidate.address,
+        });
 
         if (callIdRef.current) {
           socket.emit("call:ice-candidate", {
@@ -985,25 +1050,46 @@ setConversations((previous) =>
         }
       };
 
+      peer.oniceconnectionstatechange = () => {
+        console.log("ICE CONNECTION STATE:", peer.iceConnectionState);
+
+        if (peer.iceConnectionState === "failed") {
+          console.error("ICE CONNECTION FAILED");
+        }
+
+        if (peer.iceConnectionState === "disconnected") {
+          console.warn("ICE CONNECTION DISCONNECTED");
+        }
+      };
+
+      peer.onsignalingstatechange = () => {
+        console.log("SIGNALING STATE:", peer.signalingState);
+      };
+
+      peer.onicegatheringstatechange = () => {
+        console.log("ICE GATHERING STATE:", peer.iceGatheringState);
+      };
+
       peer.onconnectionstatechange = () => {
+        console.log("PEER CONNECTION STATE:", peer.connectionState);
+
         if (peer.connectionState === "connected") {
+          console.log("WEBRTC MEDIA CONNECTION ESTABLISHED");
           setCallPhase("connected");
         }
 
-        if (
-          peer.connectionState === "failed" ||
-          peer.connectionState === "closed"
-        ) {
-          if (peer.connectionState === "failed") {
-            setError("The call connection failed. Please try again.");
-            const activeCallId = callIdRef.current;
+        if (peer.connectionState === "failed") {
+          console.error("WEBRTC CONNECTION FAILED");
 
-            if (activeCallId) {
-              socket.emit("call:end", { callId: activeCallId });
-            }
+          setError("The call connection failed. Please try again.");
 
-            cleanupCall();
+          const activeCallId = callIdRef.current;
+
+          if (activeCallId) {
+            socket.emit("call:end", { callId: activeCallId });
           }
+
+          cleanupCall();
         }
       };
 
@@ -1046,6 +1132,8 @@ setConversations((previous) =>
       const offer = await peer.createOffer();
 
       await peer.setLocalDescription(offer);
+
+      console.log("LOCAL OFFER CREATED:", peer.localDescription?.type);
 
       socket.emit("call:initiate", {
         conversationId: selectedConversation.id,
@@ -1098,10 +1186,14 @@ setConversations((previous) =>
         new RTCSessionDescription(offer)
       );
 
+      console.log("REMOTE OFFER APPLIED:", peer.signalingState);
+
       await flushPendingIceCandidates();
 
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
+
+      console.log("LOCAL ANSWER CREATED:", peer.localDescription?.type);
 
       if (
         callIdRef.current !== callId ||
@@ -1134,12 +1226,15 @@ setConversations((previous) =>
     }
   };
 
-  const refreshCallData = useCallback((conversationId: string) => {
-    window.setTimeout(() => {
-      void fetchCallHistory(conversationId);
-      void fetchConversations();
-    }, 700);
-  }, [fetchCallHistory, fetchConversations]);
+  const refreshCallData = useCallback(
+    (conversationId: string) => {
+      window.setTimeout(() => {
+        void fetchCallHistory(conversationId);
+        void fetchConversations();
+      }, 700);
+    },
+    [fetchCallHistory, fetchConversations]
+  );
 
   const handleRejectCall = () => {
     const callId = callIdRef.current;
@@ -1374,6 +1469,8 @@ setConversations((previous) =>
           : previous
       );
 
+      console.log("CALL INITIATED ACKNOWLEDGED:", event.callId);
+
       flushPendingLocalCandidates();
     };
 
@@ -1390,6 +1487,8 @@ setConversations((previous) =>
       activeCallConversationIdRef.current = event.conversationId;
       callIdRef.current = event.callId;
       incomingOfferRef.current = event.offer;
+
+      console.log("INCOMING CALL RECEIVED:", event.callId);
 
       setCallInfo({
         callId: event.callId,
@@ -1453,6 +1552,8 @@ setConversations((previous) =>
           return;
         }
 
+        console.log("REMOTE ANSWER APPLIED:", peer.signalingState);
+
         await flushPendingIceCandidates();
         setCallPhase("connecting");
       } catch (err) {
@@ -1474,8 +1575,6 @@ setConversations((previous) =>
     const handleCallRejected = () => {
       const conversationId = activeCallConversationIdRef.current;
 
-      // A declined call is shown in the conversation timeline,
-      // not as a normal chat error.
       cleanupCall();
 
       if (conversationId) {
@@ -1488,8 +1587,8 @@ setConversations((previous) =>
 
       const conversationId = activeCallConversationIdRef.current;
 
-      // Missed, timed-out and normally ended calls are represented
-      // by their call-history entries in the chat.
+      console.log("CALL ENDED EVENT:", event);
+
       cleanupCall();
 
       if (conversationId) {
@@ -1508,22 +1607,34 @@ setConversations((previous) =>
       }
     };
 
+    // Corrected ICE candidate handler. There must be only one handler here.
     const handleCallIceCandidate = async (event: CallIceEvent) => {
-      if (event.callId !== callIdRef.current) return;
+      const activeCallId = callIdRef.current;
 
-      const peer = peerConnectionRef.current;
-
-      if (!peer || !peer.remoteDescription) {
-        pendingIceCandidatesRef.current.push(event.candidate);
-        return;
-      }
+      if (!activeCallId || event.callId !== activeCallId) return;
 
       try {
-        await peer.addIceCandidate(
-          new RTCIceCandidate(event.candidate)
-        );
+        const remoteCandidate = new RTCIceCandidate(event.candidate);
+
+        console.log("REMOTE ICE CANDIDATE RECEIVED:", {
+          senderId: event.senderId,
+          candidateType: remoteCandidate.type,
+          protocol: remoteCandidate.protocol,
+        });
+
+        const peer = peerConnectionRef.current;
+
+        if (!peer || !peer.remoteDescription) {
+          pendingIceCandidatesRef.current.push(event.candidate);
+          console.log("REMOTE ICE CANDIDATE QUEUED");
+          return;
+        }
+
+        await peer.addIceCandidate(remoteCandidate);
+
+        console.log("REMOTE ICE CANDIDATE ADDED SUCCESSFULLY");
       } catch (err) {
-        console.error("Unable to add ICE candidate:", err);
+        console.error("Unable to add remote ICE candidate:", err);
       }
     };
 
@@ -1814,6 +1925,15 @@ setConversations((previous) =>
                 autoPlay
                 playsInline
                 className="absolute inset-0 h-full w-full bg-black object-cover"
+              />
+            )}
+
+            {callInfo.callType === "audio" && (
+              <audio
+                ref={remoteAudioRef}
+                autoPlay
+                playsInline
+                className="hidden"
               />
             )}
 
