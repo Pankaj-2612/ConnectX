@@ -1,16 +1,6 @@
 # 💬 CONNECTX
 
-## 🚀 Real-Time Distributed Chat Application
 
-\<p align="center">   \<img src="[https://img.shields.io/badge/ConnectX-Real--Time%20Communication-12B8A6?style=for-the-badge](https://img.shields.io/badge/ConnectX-Real--Time%20Communication-12B8A6?style=for-the-badge)" />   \<img src="[https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge\&logo=next.js)" />   \<img src="[https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge\&logo=react)" />   \<img src="[https://img.shields.io/badge/TypeScript-Blue-3178C6?style=for-the-badge&logo=typescript](https://img.shields.io/badge/TypeScript-Blue-3178C6?style=for-the-badge\&logo=typescript)" /> \</p>
-
-\<p align="center">   \<b>Connect. Communicate. Collaborate.\</b> \</p>
-
-\<p align="center">
-&#x20; A modern, full-stack real-time messaging platform featuring instant messaging, social authentication, and peer-to-peer audio/video calling.
-\</p>
-
----
 
 ## 🚀 Overview
 
