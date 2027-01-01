@@ -34,9 +34,37 @@ export const authOptions = {
   },
 
   callbacks: {
-    async jwt({ token, account, profile }: any) {
-      if (account && profile) {
+    async jwt({ token, account }: any) {
+      if (account) {
         try {
+          let requestBody: Record<string, string>;
+
+          if (account.provider === "google") {
+            if (!account.id_token) {
+              throw new Error("Google identity token is missing.");
+            }
+
+            requestBody = {
+              provider: "google",
+              idToken: account.id_token,
+            };
+          } else if (account.provider === "github") {
+            if (!account.access_token) {
+              throw new Error("GitHub access token is missing.");
+            }
+
+            requestBody = {
+              provider: "github",
+              accessToken: account.access_token,
+            };
+          } else {
+            throw new Error("Unsupported authentication provider.");
+          }
+
+          if (!BACKEND_API_URL) {
+            throw new Error("BACKEND_API_URL is not configured.");
+          }
+
           const response = await fetch(
             `${BACKEND_API_URL}/auth/oauth`,
             {
@@ -46,18 +74,13 @@ export const authOptions = {
                 "x-oauth-internal-secret":
                   OAUTH_INTERNAL_SECRET || "",
               },
-              body: JSON.stringify({
-                provider: account.provider,
-                providerAccountId: account.providerAccountId,
-                email: token.email,
-                name: token.name,
-                image: token.picture,
-              }),
+              body: JSON.stringify(requestBody),
             }
           );
 
           if (!response.ok) {
             const errorText = await response.text();
+
             throw new Error(
               `Backend OAuth failed: ${response.status} ${errorText}`
             );
