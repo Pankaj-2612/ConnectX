@@ -11,7 +11,18 @@ import callRoutes from "./routes/call.routes";
 
 const app = express();
 
-app.use(cors());
+const allowedOrigin =
+  process.env.CLIENT_URL || "http://localhost:3000";
+
+app.use(
+  cors({
+    origin: allowedOrigin,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
 app.use(express.json());
 
 // Health Check
